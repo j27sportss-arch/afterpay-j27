@@ -1112,6 +1112,15 @@ function DashboardTab({ pedidos, afiliados, despesas, onSaveDespesa, onNovo }) {
   const resultadoRegistrado = metrics.lucro - despesaTotal;
   const roas = despesaTrafego > 0 ? metrics.faturamento / despesaTrafego : null;
   const ticketMedio = metrics.vendas > 0 ? metrics.faturamento / metrics.vendas : 0;
+  const custoTodosPedidos = filtered.reduce((sum, pedido) => sum + (Number(pedido.custo) || 0), 0);
+  const trafegoComTaxaMeta = despesaTrafego * 1.12;
+  const lucroRealizado = metrics.pagos - custoTodosPedidos - trafegoComTaxaMeta - despesaOutras;
+  const totalPedidos = filtered.length;
+  const resolvidosCount = metrics.pagosCount + metrics.frustradosCount + metrics.naoPagos;
+  const taxaFrustrados = totalPedidos > 0 ? (metrics.frustradosCount / totalPedidos) * 100 : 0;
+  const taxaPagoResolvidos = resolvidosCount > 0 ? (metrics.pagosCount / resolvidosCount) * 100 : 0;
+  const taxaFrustradoResolvidos = resolvidosCount > 0 ? (metrics.frustradosCount / resolvidosCount) * 100 : 0;
+  const fmtPct = (value) => `${value.toFixed(1).replace(".", ",")}%`;
   const periodoLabel = view === "hoje" ? "hoje" : view === "7dias" ? "nos últimos 7 dias" : view === "mes" ? "neste mês" : view === "total" ? "no período total" : `${fmtDate(customStart)} a ${fmtDate(customEnd)}`;
   const chartDays = Array.from({ length: 7 }, (_, index) => {
     const date = new Date();
@@ -1179,6 +1188,11 @@ function DashboardTab({ pedidos, afiliados, despesas, onSaveDespesa, onNovo }) {
         <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Ticket médio</p><Receipt size={17} color={COLORS.sub} /></div><p className="fp-mono text-xl font-extrabold mt-2">{fmtBRL(ticketMedio)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>{metrics.vendas} pedidos válidos</p></div>
       </div>
 
+      <div className="grid grid-cols-2 gap-3">
+        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Lucro realizado</p><Wallet size={17} color={COLORS.pos} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: lucroRealizado >= 0 ? COLORS.pos : COLORS.neg }}>{fmtBRL(lucroRealizado)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>Recebido menos custo de todos os pedidos, tráfego com taxa Meta 12% e outras despesas</p></div>
+        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Taxa de frustrados</p><AlertTriangle size={17} color={COLORS.neg} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: COLORS.neg }}>{fmtPct(taxaFrustrados)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>{metrics.frustradosCount} de {totalPedidos} pedidos · resolvidos: {fmtPct(taxaPagoResolvidos)} pago / {fmtPct(taxaFrustradoResolvidos)} frustrado</p></div>
+      </div>
+
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-3">
         <section className="admin-card p-4 sm:p-5 xl:col-span-3">
           <div className="flex items-center justify-between gap-3 mb-5"><div><h3 className="font-extrabold text-sm">Faturamento por dia</h3><p className="text-[11px] mt-1" style={{ color: COLORS.sub }}>Últimos 7 dias · previsto e recebido</p></div><BarChart3 size={18} color={COLORS.brand} /></div>
@@ -1199,7 +1213,8 @@ function DashboardTab({ pedidos, afiliados, despesas, onSaveDespesa, onNovo }) {
         <section className="admin-card p-4 sm:p-5 xl:col-span-2">
           <div className="flex items-center justify-between mb-4"><div><h3 className="font-extrabold text-sm">Despesas registradas</h3><p className="text-[11px] mt-1" style={{ color: COLORS.sub }}>{periodoLabel}</p></div><Wallet size={18} color={COLORS.pending} /></div>
           <div className="space-y-3">
-            <div className="flex items-center justify-between"><span className="text-xs" style={{ color: COLORS.sub }}>Tráfego pago</span><strong className="fp-mono text-sm">{fmtBRL(despesaTrafego)}</strong></div>
+            <div className="flex items-center justify-between"><span className="text-xs" style={{ color: COLORS.sub }}>Tráfego configurado</span><strong className="fp-mono text-sm">{fmtBRL(despesaTrafego)}</strong></div>
+            <div className="flex items-center justify-between"><span className="text-xs" style={{ color: COLORS.sub }}>Tráfego com taxa Meta 12%</span><strong className="fp-mono text-sm">{fmtBRL(trafegoComTaxaMeta)}</strong></div>
             <div className="h-2 rounded-full overflow-hidden" style={{ background: "#F0F2F7" }}><div className="h-full rounded-full" style={{ width: `${despesaTotal ? (despesaTrafego / despesaTotal) * 100 : 0}%`, background: "#F0A94A" }} /></div>
             <div className="flex items-center justify-between"><span className="text-xs" style={{ color: COLORS.sub }}>Outras despesas</span><strong className="fp-mono text-sm">{fmtBRL(despesaOutras)}</strong></div>
             <div className="h-2 rounded-full overflow-hidden" style={{ background: "#F0F2F7" }}><div className="h-full rounded-full" style={{ width: `${despesaTotal ? (despesaOutras / despesaTotal) * 100 : 0}%`, background: "#8B78EE" }} /></div>
