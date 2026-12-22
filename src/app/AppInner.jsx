@@ -1086,7 +1086,7 @@ function PedidoFormModal({ title, initial, afiliados, products = [], showAfiliad
 /* ---------------------------------------------------------------- */
 function DashboardTab({ pedidos, afiliados, despesas, onSaveDespesa, onNovo }) {
   const today = todayISO();
-  const [view, setView] = useState("hoje");
+  const [view, setView] = useState("total");
   const [customStart, setCustomStart] = useState(today);
   const [customEnd, setCustomEnd] = useState(today);
   const sevenDaysAgo = () => {
