@@ -1112,9 +1112,14 @@ function DashboardTab({ pedidos, afiliados, despesas, onSaveDespesa, onNovo }) {
   const resultadoRegistrado = metrics.lucro - despesaTotal;
   const roas = despesaTrafego > 0 ? metrics.faturamento / despesaTrafego : null;
   const ticketMedio = metrics.vendas > 0 ? metrics.faturamento / metrics.vendas : 0;
-  const custoTodosPedidos = filtered.reduce((sum, pedido) => sum + (Number(pedido.custo) || 0), 0);
   const trafegoComTaxaMeta = despesaTrafego * 1.12;
-  const lucroRealizado = metrics.pagos - custoTodosPedidos - trafegoComTaxaMeta - despesaOutras;
+  const pedidosPagos = filtered.filter((pedido) => pedido.status === "Pago");
+  const pedidosFrustrados = filtered.filter((pedido) => pedido.status === "Frustrado" || pedido.status === "Não Pago");
+  const pedidosAbertos = filtered.filter((pedido) => pedido.status === "Em Rota" || pedido.status === "Entregue");
+  const sobraPagos = pedidosPagos.reduce((sum, pedido) => sum + (Number(pedido.venda) || 0) - (Number(pedido.custo) || 0), 0);
+  const custoFrustrados = pedidosFrustrados.reduce((sum, pedido) => sum + (Number(pedido.custo) || 0), 0);
+  const lucroPeriodo = sobraPagos - custoFrustrados - trafegoComTaxaMeta - despesaOutras;
+  const aReceber = pedidosAbertos.reduce((sum, pedido) => sum + (Number(pedido.venda) || 0), 0);
   const totalPedidos = filtered.length;
   const resolvidosCount = metrics.pagosCount + metrics.frustradosCount + metrics.naoPagos;
   const taxaFrustrados = totalPedidos > 0 ? (metrics.frustradosCount / totalPedidos) * 100 : 0;
@@ -1188,9 +1193,13 @@ function DashboardTab({ pedidos, afiliados, despesas, onSaveDespesa, onNovo }) {
         <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Ticket médio</p><Receipt size={17} color={COLORS.sub} /></div><p className="fp-mono text-xl font-extrabold mt-2">{fmtBRL(ticketMedio)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>{metrics.vendas} pedidos válidos</p></div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Lucro realizado</p><Wallet size={17} color={COLORS.pos} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: lucroRealizado >= 0 ? COLORS.pos : COLORS.neg }}>{fmtBRL(lucroRealizado)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>Recebido menos custo de todos os pedidos, tráfego com taxa Meta 12% e outras despesas</p></div>
-        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Taxa de frustrados</p><AlertTriangle size={17} color={COLORS.neg} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: COLORS.neg }}>{fmtPct(taxaFrustrados)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>{metrics.frustradosCount} de {totalPedidos} pedidos · resolvidos: {fmtPct(taxaPagoResolvidos)} pago / {fmtPct(taxaFrustradoResolvidos)} frustrado</p></div>
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Pedidos no período</p><ShoppingCart size={17} color={COLORS.brand} /></div><p className="fp-mono text-xl font-extrabold mt-2">{totalPedidos}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>Total de pedidos {periodoLabel}</p></div>
+        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Entregues e pagos</p><CheckCircle2 size={17} color={COLORS.pos} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: COLORS.pos }}>{metrics.pagosCount}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>{fmtBRL(metrics.pagos)} recebido</p></div>
+        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Frustrados</p><AlertTriangle size={17} color={COLORS.neg} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: COLORS.neg }}>{metrics.frustradosCount}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>Taxa de frustrados {fmtPct(taxaFrustrados)} · resolvidos: {fmtPct(taxaPagoResolvidos)} pago / {fmtPct(taxaFrustradoResolvidos)} frustrado</p></div>
+        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>A receber</p><Clock size={17} color={COLORS.pending} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: COLORS.pending }}>{fmtBRL(aReceber)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>{pedidosAbertos.length} pedidos abertos (em rota + entregues)</p></div>
+        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Sobra dos pagos</p><Wallet size={17} color={COLORS.pos} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: sobraPagos >= 0 ? COLORS.pos : COLORS.neg }}>{fmtBRL(sobraPagos)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>Venda menos custo só dos pedidos pagos</p></div>
+        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Lucro do período</p><TrendingUp size={17} color={COLORS.pos} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: lucroPeriodo >= 0 ? COLORS.pos : COLORS.neg }}>{fmtBRL(lucroPeriodo)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>Sobra dos pagos menos custo dos frustrados, tráfego com taxa Meta 12% e outras despesas</p></div>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-3">
