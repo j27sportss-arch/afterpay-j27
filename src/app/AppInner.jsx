@@ -1113,24 +1113,48 @@ function DashboardTab({ pedidos, afiliados, despesas, onSaveDespesa, onNovo }) {
   const despesaOutras = expenseRows.reduce((sum, [, value]) => sum + (Number(value.outras) || 0), 0);
   const despesaTotal = despesaTrafego + despesaOutras;
   const metrics = computeMetrics(filtered);
-  const custoProdutos = metrics.faturamento - metrics.lucro;
-  const resultadoRegistrado = metrics.lucro - despesaTotal;
-  const roas = despesaTrafego > 0 ? metrics.faturamento / despesaTrafego : null;
-  const ticketMedio = metrics.vendas > 0 ? metrics.faturamento / metrics.vendas : 0;
   const trafegoComTaxaMeta = despesaTrafego * 1.12;
+  // ROAS restaurado como estava antes (pedido do Jandir em 27/12/2026):
+  // faturamento (computeMetrics) ÷ tráfego configurado.
+  const roas = despesaTrafego > 0 ? metrics.faturamento / despesaTrafego : null;
+  // Dashboard simplificado (aprovado em 27/12/2026). Devolvido não conta
+  // como venda, custo, pendente nem frustrado em nenhum card abaixo.
+  const somaVenda = (lista) => lista.reduce((sum, pedido) => sum + (Number(pedido.venda) || 0), 0);
+  const somaCusto = (lista) => lista.reduce((sum, pedido) => sum + (Number(pedido.custo) || 0), 0);
   const pedidosPagos = filtered.filter((pedido) => pedido.status === "Pago");
-  const pedidosFrustrados = filtered.filter((pedido) => pedido.status === "Frustrado" || pedido.status === "Não Pago");
-  const pedidosAbertos = filtered.filter((pedido) => pedido.status === "Em Rota" || pedido.status === "Entregue");
-  const sobraPagos = pedidosPagos.reduce((sum, pedido) => sum + (Number(pedido.venda) || 0) - (Number(pedido.custo) || 0), 0);
-  const custoFrustrados = pedidosFrustrados.reduce((sum, pedido) => sum + (Number(pedido.custo) || 0), 0);
-  const lucroPeriodo = sobraPagos - custoFrustrados - trafegoComTaxaMeta - despesaOutras;
-  const aReceber = pedidosAbertos.reduce((sum, pedido) => sum + (Number(pedido.venda) || 0), 0);
-  const totalPedidos = filtered.length;
-  const resolvidosCount = metrics.pagosCount + metrics.frustradosCount + metrics.naoPagos;
-  const taxaFrustrados = totalPedidos > 0 ? (metrics.frustradosCount / totalPedidos) * 100 : 0;
-  const taxaPagoResolvidos = resolvidosCount > 0 ? (metrics.pagosCount / resolvidosCount) * 100 : 0;
-  const taxaFrustradoResolvidos = resolvidosCount > 0 ? (metrics.frustradosCount / resolvidosCount) * 100 : 0;
-  const fmtPct = (value) => `${value.toFixed(1).replace(".", ",")}%`;
+  const pedidosEmRota = filtered.filter((pedido) => pedido.status === "Em Rota");
+  const pedidosEntregues = filtered.filter((pedido) => pedido.status === "Entregue");
+  const pedidosDevolvidos = filtered.filter((pedido) => pedido.status === "Devolvido");
+  const pedidosFrustrados = filtered.filter((pedido) => pedido.status === "Frustrado");
+  const pedidosPerdidos = filtered.filter((pedido) => pedido.status === "Frustrado" || pedido.status === "Não Pago");
+  const pedidosAbertos = [...pedidosEmRota, ...pedidosEntregues];
+  const faturamentoPrevisto = somaVenda(pedidosPagos) + somaVenda(pedidosAbertos);
+  const faturamentoRecebido = somaVenda(pedidosPagos);
+  const custoFaturamentoAtual = somaCusto(pedidosPagos);
+  const custoPrevisto = custoFaturamentoAtual + somaCusto(pedidosAbertos);
+  const custoPerdidos = somaCusto(pedidosPerdidos);
+  const lucroPrevisto = faturamentoPrevisto - custoPrevisto - custoPerdidos - trafegoComTaxaMeta - despesaOutras;
+  // Lucro recebido: custo de pedido em aberto nunca é descontado aqui.
+  const lucroRecebido = faturamentoRecebido - custoFaturamentoAtual - custoPerdidos - trafegoComTaxaMeta - despesaOutras;
+  // Só Em Rota: Entregue já foi entregue (aguarda pagamento, entra no a receber).
+  const custoNaoEntregues = somaCusto(pedidosEmRota);
+  const aReceber = somaVenda(pedidosAbertos);
+  // CPA só do dia (decisão do Jandir em 27/12/2026): tráfego de ontem
+  // (último dia fechado, lançado em despesas às 00:59) ÷ pedidos criados
+  // ontem (dataPedido = ontem). Não muda com o filtro de período.
+  // Devolvido entra na contagem porque o tráfego gerou o pedido (ele só
+  // não entra em venda/custo/lucro).
+  const [anoHoje, mesHoje, diaHoje] = today.split("-").map(Number);
+  const ontemDate = new Date(anoHoje, mesHoje - 1, diaHoje - 1);
+  const ontem = `${ontemDate.getFullYear()}-${String(ontemDate.getMonth() + 1).padStart(2, "0")}-${String(ontemDate.getDate()).padStart(2, "0")}`;
+  const ontemLabel = `${String(ontemDate.getDate()).padStart(2, "0")}/${String(ontemDate.getMonth() + 1).padStart(2, "0")}`;
+  const trafegoOntem = Number((despesas[ontem] || {}).trafego) || 0;
+  const pedidosOntem = pedidos.filter((pedido) => pedido.dataPedido === ontem).length;
+  const cpaDia = trafegoOntem > 0 && pedidosOntem > 0 ? trafegoOntem / pedidosOntem : null;
+  const cpaDiaComTaxaMeta = cpaDia === null ? null : (trafegoOntem * 1.12) / pedidosOntem;
+  const cpaDiaSub = cpaDia === null
+    ? `Ontem, ${ontemLabel} · ${trafegoOntem <= 0 && pedidosOntem === 0 ? "sem tráfego lançado e sem pedidos" : trafegoOntem <= 0 ? "sem tráfego lançado" : "sem pedidos ontem"}`
+    : `Ontem, ${ontemLabel} · ${fmtBRL(cpaDiaComTaxaMeta)} com a taxa Meta de 12% · ${pedidosOntem} ${pedidosOntem === 1 ? "pedido" : "pedidos"}`;
   const periodoLabel = view === "hoje" ? "hoje" : view === "7dias" ? "nos últimos 7 dias" : view === "mes" ? "neste mês" : view === "total" ? "no período total" : `${fmtDate(customStart)} a ${fmtDate(customEnd)}`;
   const chartDays = Array.from({ length: 7 }, (_, index) => {
     const date = new Date();
@@ -1176,35 +1200,36 @@ function DashboardTab({ pedidos, afiliados, despesas, onSaveDespesa, onNovo }) {
       <section className="rounded-2xl p-5 sm:p-6 text-white overflow-hidden relative" style={{ background: "linear-gradient(120deg,#0B1533 0%,#172B63 62%,#4F6BFF 140%)", boxShadow: "0 14px 30px rgba(20,37,90,.14)" }}>
         <div className="absolute -right-12 -top-16 w-56 h-56 rounded-full" style={{ background: "rgba(128,100,255,.18)", filter: "blur(2px)" }} />
         <div className="relative">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs font-semibold" style={{ color: "#B8C5ED" }}>Resultado após despesas registradas · estimativa</p>
-            <span className="text-[9px] font-extrabold tracking-wider px-2 py-1 rounded-full" style={{ background: "rgba(255,255,255,.12)", color: "#DCE4FF" }}>NÃO É LUCRO LÍQUIDO</span>
-          </div>
-          <p className="fp-mono text-3xl sm:text-4xl font-extrabold mt-2">{fmtBRL(resultadoRegistrado)}</p>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 mt-4 text-[11px]" style={{ color: "#C7D1EE" }}>
-            <span>Lucro bruto previsto <strong className="text-white">{fmtBRL(metrics.lucro)}</strong></span>
+          <p className="text-lg sm:text-2xl font-extrabold leading-snug">
+            Você já lucrou <span style={{ color: "#5EE3B3" }}>{fmtBRL(lucroRecebido)}</span> e tem <span style={{ color: "#FFC766" }}>{fmtBRL(aReceber)}</span> pra receber.
+          </p>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 mt-3 text-[11px]" style={{ color: "#C7D1EE" }}>
+            <span>Lucro previsto <strong className="text-white">{fmtBRL(lucroPrevisto)}</strong></span>
             <span>Despesas registradas <strong className="text-white">{fmtBRL(despesaTotal)}</strong></span>
             <span>ROAS previsto <strong className="text-white">{roas === null ? "—" : `${roas.toFixed(2)}x`}</strong></span>
           </div>
-          <p className="text-[10px] mt-4 max-w-3xl" style={{ color: "#AAB8DE" }}>Estimativa calculada a partir dos custos dos pedidos e das despesas cadastradas. Não inclui taxas de pagamento, impostos, frete ou outros custos não registrados.</p>
         </div>
       </section>
 
-      <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
-        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Faturamento previsto</p><CircleDollarSign size={17} color={COLORS.brand} /></div><p className="fp-mono text-xl font-extrabold mt-2">{fmtBRL(metrics.faturamento)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>Pedidos não frustrados</p></div>
-        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Faturamento recebido</p><CheckCircle2 size={17} color={COLORS.pos} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: COLORS.pos }}>{fmtBRL(metrics.pagos)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>{metrics.pagosCount} pedidos pagos</p></div>
-        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Lucro bruto previsto</p><TrendingUp size={17} color={COLORS.violet} /></div><p className="fp-mono text-xl font-extrabold mt-2">{fmtBRL(metrics.lucro)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>Venda menos custo dos produtos</p></div>
-        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Custo dos produtos</p><Package size={17} color={COLORS.sub} /></div><p className="fp-mono text-xl font-extrabold mt-2">{fmtBRL(custoProdutos)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>Pedidos não frustrados</p></div>
-        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Ticket médio</p><Receipt size={17} color={COLORS.sub} /></div><p className="fp-mono text-xl font-extrabold mt-2">{fmtBRL(ticketMedio)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>{metrics.vendas} pedidos válidos</p></div>
-      </div>
-
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Pedidos no período</p><ShoppingCart size={17} color={COLORS.brand} /></div><p className="fp-mono text-xl font-extrabold mt-2">{totalPedidos}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>Total de pedidos {periodoLabel}</p></div>
-        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Entregues e pagos</p><CheckCircle2 size={17} color={COLORS.pos} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: COLORS.pos }}>{metrics.pagosCount}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>{fmtBRL(metrics.pagos)} recebido</p></div>
-        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Frustrados</p><AlertTriangle size={17} color={COLORS.neg} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: COLORS.neg }}>{metrics.frustradosCount}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>Taxa de frustrados {fmtPct(taxaFrustrados)} · resolvidos: {fmtPct(taxaPagoResolvidos)} pago / {fmtPct(taxaFrustradoResolvidos)} frustrado</p></div>
-        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>A receber</p><Clock size={17} color={COLORS.pending} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: COLORS.pending }}>{fmtBRL(aReceber)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>{pedidosAbertos.length} pedidos abertos (em rota + entregues)</p></div>
-        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Lucro estimado</p><Wallet size={17} color={COLORS.pos} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: sobraPagos >= 0 ? COLORS.pos : COLORS.neg }}>{fmtBRL(sobraPagos)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>Venda menos custo só dos pedidos pagos</p></div>
-        <div className="metric-card"><div className="flex items-center justify-between"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>Lucro do período</p><TrendingUp size={17} color={COLORS.pos} /></div><p className="fp-mono text-xl font-extrabold mt-2" style={{ color: lucroPeriodo >= 0 ? COLORS.pos : COLORS.neg }}>{fmtBRL(lucroPeriodo)}</p><p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>Lucro estimado menos custo dos frustrados, tráfego com taxa Meta 12% e outras despesas</p></div>
+        {[
+          { label: "Faturamento previsto", value: faturamentoPrevisto, sub: "Pagos + em rota + entregues", color: COLORS.pending, icon: Clock },
+          { label: "Faturamento recebido", value: faturamentoRecebido, sub: `${pedidosPagos.length} pedidos pagos`, color: COLORS.pos, icon: CheckCircle2 },
+          { label: "Lucro previsto", value: lucroPrevisto, sub: "Se todos os abertos pagarem, já menos tráfego e perdas", color: COLORS.pending, icon: TrendingUp },
+          { label: "Lucro recebido", value: lucroRecebido, sub: "O que sobrou de verdade, já menos tráfego", color: lucroRecebido >= 0 ? COLORS.pos : COLORS.neg, icon: Wallet },
+          { label: "Custo de produtos pro faturamento atual", value: custoFaturamentoAtual, sub: "Custo dos pedidos pagos", color: COLORS.ink, icon: Package },
+          { label: "Custo de produtos investidos que não foram entregues", value: custoNaoEntregues, sub: `${pedidosEmRota.length} pedidos em rota`, color: COLORS.pending, icon: ShoppingCart },
+          { label: "CPA do dia", value: cpaDia, sub: cpaDiaSub, color: COLORS.brand, icon: CircleDollarSign },
+        ].map((card) => {
+          const Icon = card.icon;
+          return (
+            <div key={card.label} className="metric-card">
+              <div className="flex items-center justify-between gap-2"><p className="text-[11px] font-semibold" style={{ color: COLORS.sub }}>{card.label}</p><Icon size={17} color={card.color} /></div>
+              <p className="fp-mono text-xl font-extrabold mt-2" style={{ color: card.color }}>{card.value === null ? "—" : fmtBRL(card.value)}</p>
+              <p className="text-[10px] mt-1" style={{ color: COLORS.sub }}>{card.sub}</p>
+            </div>
+          );
+        })}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-3">
@@ -1240,15 +1265,14 @@ function DashboardTab({ pedidos, afiliados, despesas, onSaveDespesa, onNovo }) {
       {onSaveDespesa && <DespesaWidget despesas={despesas} onSave={onSaveDespesa} />}
 
       <section>
-        <div className="flex items-center justify-between mb-3"><h3 className="font-extrabold text-sm">Acompanhamento operacional</h3><span className="text-[10px]" style={{ color: COLORS.sub }}>{periodoLabel}</span></div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div className="flex items-center justify-between mb-3"><h3 className="font-extrabold text-sm">Pedidos</h3><span className="text-[10px]" style={{ color: COLORS.sub }}>{periodoLabel}</span></div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
           {[
-            { label: "Pendentes", value: metrics.pendentesCount, sub: fmtBRL(metrics.pendentes), color: COLORS.pending, icon: Clock },
-            { label: "Em rota", value: metrics.emRota, sub: "pedidos", color: COLORS.brand, icon: ShoppingCart },
-            { label: "Entregues", value: metrics.entregues, sub: "pedidos", color: "#5975A8", icon: Store },
-            { label: "Pagos", value: metrics.pagosCount, sub: fmtBRL(metrics.pagos), color: COLORS.pos, icon: CheckCircle2 },
-            { label: "Frustrados", value: metrics.frustradosCount, sub: `Perda ${fmtBRL(metrics.prejuizoFrustrados)}`, color: COLORS.neg, icon: AlertTriangle },
-            { label: "Não pagos", value: metrics.naoPagos, sub: "pedidos", color: COLORS.sub, icon: TrendingDown },
+            { label: "Em rota", value: pedidosEmRota.length, sub: `${fmtBRL(somaVenda(pedidosEmRota))} a caminho`, color: COLORS.pending, icon: ShoppingCart },
+            { label: "Entregues", value: pedidosEntregues.length, sub: `${fmtBRL(somaVenda(pedidosEntregues))} aguardando pagamento`, color: COLORS.pending, icon: Store },
+            { label: "Pagos", value: pedidosPagos.length, sub: `${fmtBRL(faturamentoRecebido)} recebido`, color: COLORS.pos, icon: CheckCircle2 },
+            { label: "Devolvidos", value: pedidosDevolvidos.length, sub: "Voltaram sem prejuízo", color: COLORS.sub, icon: Package },
+            { label: "Frustrados", value: pedidosFrustrados.length, sub: `Perda de ${fmtBRL(somaCusto(pedidosFrustrados))} em produto`, color: COLORS.neg, icon: AlertTriangle },
           ].map((item) => {
             const Icon = item.icon;
             return <div key={item.label} className="metric-card"><div className="flex items-center justify-between"><p className="text-[10px] font-semibold" style={{ color: COLORS.sub }}>{item.label}</p><Icon size={15} color={item.color} /></div><p className="fp-mono text-2xl font-extrabold mt-2" style={{ color: item.color }}>{item.value}</p><p className="text-[10px] mt-1 truncate" style={{ color: COLORS.sub }}>{item.sub}</p></div>;
