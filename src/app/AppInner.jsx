@@ -75,8 +75,9 @@ const STATUS_STYLES = {
   "Não Pago": { bg: COLORS.negBg, color: COLORS.neg },
   "Pago": { bg: COLORS.posBg, color: COLORS.pos },
   "Frustrado": { bg: COLORS.frustradoBg, color: COLORS.frustrado },
+  "Devolvido": { bg: "#EEF0F3", color: "#5B6472" },
 };
-const STATUS_OPTIONS = ["Em Rota", "Entregue", "Não Pago", "Pago", "Frustrado"];
+const STATUS_OPTIONS = ["Em Rota", "Entregue", "Não Pago", "Pago", "Frustrado", "Devolvido"];
 const PAGAMENTO_OPTIONS = ["PIX", "Cartão", "Boleto", "Dinheiro", "Pendente"];
 
 const todayISO = () => {
@@ -109,6 +110,10 @@ function computeMetrics(list) {
       m.frustradosCount += 1;
       m.prejuizoFrustrados += custo;
       m.vendaPerdidaFrustrados += venda;
+      return;
+    }
+    if (p.status === "Devolvido") {
+      // Pedido voltou sem prejuízo: não conta como venda, custo nem pendente.
       return;
     }
     m.vendas += 1;
